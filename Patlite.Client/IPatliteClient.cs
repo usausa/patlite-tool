@@ -4,9 +4,9 @@ public interface IPatliteClient : IDisposable
 {
     TimeSpan Timeout { get; set; }
 
-    ValueTask ConnectAsync(IPAddress address, int port);
+    ValueTask ConnectAsync(IPAddress address, int port, CancellationToken cancel = default);
 
-    ValueTask<bool> WriteAsync(PatliteStatus status);
+    ValueTask<bool> WriteAsync(PatliteStatus status, CancellationToken cancel = default);
 
-    ValueTask<bool> ReadAsync(PatliteStatus status);
+    ValueTask<bool> ReadAsync(PatliteStatus status, CancellationToken cancel = default);
 }

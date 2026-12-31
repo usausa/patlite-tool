@@ -11,6 +11,10 @@
     <File Path="Patlite.sln.DotSettings" />
     <File Path="README.md" />
   </Folder>
+  <Folder Name="/Test/">
+    <Project Path="Patlite.Client.Tests/Patlite.Client.Tests.csproj" />
+    <Project Path="Patlite.Service.Tests/Patlite.Service.Tests.csproj" />
+  </Folder>
   <Project Path="Patlite.Client/Patlite.Client.csproj" />
   <Project Path="Patlite.Service/Patlite.Service.csproj" />
   <Project Path="Patlite.Tools/Patlite.Tools.csproj" />

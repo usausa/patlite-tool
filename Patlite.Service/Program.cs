@@ -31,7 +31,12 @@ var app = builder.Build();
 app.MapGet("/", () => "Patlite service.");
 app.MapPost("/write", (LightRequest request, PatliteService service) =>
 {
-    service.Write(request.Color, request.Blink, request.Wait);
+    if ((request.Color is null) || (request.Buzzer is < 0 or > 3))
+    {
+        return Results.BadRequest();
+    }
+
+    service.Write(request.Color, request.Blink, request.Buzzer, request.Wait);
     return Results.Ok();
 });
 app.MapPost("/cancel", (PatliteService service) =>
@@ -52,4 +57,4 @@ log.InfoServiceSettingsThreadPool(workerThreads, completionPortThreads);
 // Run
 await app.RunAsync();
 
-internal sealed record LightRequest(string Color, bool Blink, int Wait);
+internal sealed record LightRequest(string? Color, bool Blink, int Buzzer, int Wait);

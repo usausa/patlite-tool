@@ -10,6 +10,11 @@
     <Title>PATLITE client</Title>
     <Description>PATLITE client.</Description>
     <PackageTags>patlite hardware</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
 
 </Project>

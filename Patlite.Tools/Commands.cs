@@ -46,8 +46,17 @@ public abstract class CommandBase
     protected static IPAddress ResolveHost(string host) =>
         IPAddress.TryParse(host, out var address)
             ? address
-            : Array.Find(Dns.GetHostAddresses(host), static x => x.AddressFamily == AddressFamily.InterNetwork)
-                ?? throw new InvalidOperationException($"Host has no IPv4 address. host=[{host}]");
+            : Dns.GetHostAddresses(host).OrderBy(static x => x.AddressFamily == AddressFamily.InterNetwork ? 0 : 1).FirstOrDefault()
+                ?? throw new InvalidOperationException($"Host has no address. host=[{host}]");
+
+    protected static void WriteResult(CommandContext context, bool result)
+    {
+        Console.WriteLine(result ? "OK" : "NG");
+        if (!result)
+        {
+            context.ExitCode = 1;
+        }
+    }
 }
 
 // Clear
@@ -60,7 +69,7 @@ public sealed class ClearCommand : CommandBase, ICommandHandler
         await client.ConnectAsync(ResolveHost(Host), Port);
 
         var result = await client.WriteAsync(new PatliteStatus());
-        Console.WriteLine(result ? "OK" : "NG");
+        WriteResult(context, result);
     }
 }
 
@@ -101,7 +110,7 @@ public sealed class WriteCommand : CommandBase, ICommandHandler
         await client.ConnectAsync(ResolveHost(Host), Port);
 
         var result = await client.WriteAsync(status);
-        Console.WriteLine(result ? "OK" : "NG");
+        WriteResult(context, result);
 
         if (Wait > 0)
         {
@@ -123,7 +132,7 @@ public sealed class ReadCommand : CommandBase, ICommandHandler
         var status = new PatliteStatus();
         var result = await client.ReadAsync(status);
 
-        Console.WriteLine(result ? "OK" : "NG");
+        WriteResult(context, result);
         if (result)
         {
             if (status.GreenBlink)

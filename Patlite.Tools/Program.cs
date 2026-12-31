@@ -18,6 +18,7 @@ builder.ConfigureCommands(commands =>
         });
     });
 
+    commands.AddGlobalFilter<ExceptionFilter>();
     commands.AddCommands();
 });
 

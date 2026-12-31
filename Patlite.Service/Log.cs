@@ -16,13 +16,13 @@ internal static partial class Log
 
     // Information
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Write success. color=[{color}], blink=[{blink}], wait=[{wait}]")]
-    public static partial void InfoWriteSuccess(this ILogger logger, string color, bool blink, int wait);
+    [LoggerMessage(Level = LogLevel.Information, Message = "Write success. color=[{color}], blink=[{blink}], buzzer=[{buzzer}], wait=[{wait}]")]
+    public static partial void InfoWriteSuccess(this ILogger logger, string color, bool blink, int buzzer, int wait);
 
     // Warning
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Write failed. color=[{color}], blink=[{blink}], wait=[{wait}]")]
-    public static partial void WarnWriteFailed(this ILogger logger, string color, bool blink, int wait);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Write failed. color=[{color}], blink=[{blink}], buzzer=[{buzzer}], wait=[{wait}]")]
+    public static partial void WarnWriteFailed(this ILogger logger, string color, bool blink, int buzzer, int wait);
 
     // Error
 

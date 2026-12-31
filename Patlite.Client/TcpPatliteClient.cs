@@ -5,19 +5,46 @@ public sealed class TcpPatliteClient : IPatliteClient
 {
     private Socket? socket;
 
+    private bool lost;
+
+    private bool disposed;
+
     public TimeSpan Timeout { get; set; } = TimeSpan.FromSeconds(3);
 
-    public async ValueTask ConnectAsync(IPAddress address, int port)
+    public async ValueTask ConnectAsync(IPAddress address, int port, CancellationToken cancel = default)
     {
-        socket?.Dispose();
-        socket = null;
+        ObjectDisposedException.ThrowIf(disposed, this);
 
-        socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
-        using var cts = new CancellationTokenSource(Timeout);
-        await socket.ConnectAsync(address, port, cts.Token);
+        Close();
+        lost = false;
+
+        var current = new Socket(address.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
+        socket = current;
+        try
+        {
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+            cts.CancelAfter(Timeout);
+            await current.ConnectAsync(address, port, cts.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException e) when (!cancel.IsCancellationRequested)
+        {
+            Close();
+            throw new TimeoutException($"Connection timed out. address=[{address}], port=[{port}]", e);
+        }
+        catch
+        {
+            Close();
+            throw;
+        }
     }
 
     public void Dispose()
+    {
+        disposed = true;
+        Close();
+    }
+
+    private void Close()
     {
         socket?.Dispose();
         socket = null;
@@ -25,13 +52,25 @@ public sealed class TcpPatliteClient : IPatliteClient
 
     private void Invalidate()
     {
-        socket?.Dispose();
-        socket = null;
+        lost = true;
+        Close();
     }
 
-    public async ValueTask<bool> WriteAsync(PatliteStatus status)
+    private Socket? GetSocket()
     {
-        if (socket is null)
+        ObjectDisposedException.ThrowIf(disposed, this);
+
+        if ((socket is null) && !lost)
+        {
+            throw new InvalidOperationException("Client is not connected.");
+        }
+
+        return socket;
+    }
+
+    public async ValueTask<bool> WriteAsync(PatliteStatus status, CancellationToken cancel = default)
+    {
+        if (GetSocket() is not { } current)
         {
             return false;
         }
@@ -39,13 +78,20 @@ public sealed class TcpPatliteClient : IPatliteClient
         var buffer = ArrayPool<byte>.Shared.Rent(256);
         try
         {
-            using var cts = new CancellationTokenSource(Timeout);
-            await socket.SendAsync(new[] { (byte)'W', PatliteStatusHelper.ToByte(status) }, SocketFlags.None, cts.Token);
+            if (current.Available > 0)
+            {
+                Invalidate();
+                return false;
+            }
+
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+            cts.CancelAfter(Timeout);
+            await current.SendAsync(new[] { (byte)'W', PatliteStatusHelper.ToByte(status) }, SocketFlags.None, cts.Token).ConfigureAwait(false);
 
             var received = 0;
             while (received < 3)
             {
-                var receive = await socket.ReceiveAsync(buffer.AsMemory(received, buffer.Length - received), SocketFlags.None, cts.Token);
+                var receive = await current.ReceiveAsync(buffer.AsMemory(received, buffer.Length - received), SocketFlags.None, cts.Token).ConfigureAwait(false);
                 if (receive == 0)
                 {
                     Invalidate();
@@ -55,11 +101,18 @@ public sealed class TcpPatliteClient : IPatliteClient
                 received += receive;
             }
 
-            return buffer.AsSpan(0, 3).SequenceEqual("ACK"u8);
+            var response = buffer.AsSpan(0, received);
+            if (!response.SequenceEqual("ACK"u8) && !response.SequenceEqual("NAK"u8))
+            {
+                Invalidate();
+            }
+
+            return response.StartsWith("ACK"u8);
         }
         catch (OperationCanceledException)
         {
             Invalidate();
+            cancel.ThrowIfCancellationRequested();
             return false;
         }
         catch (SocketException)
@@ -73,9 +126,9 @@ public sealed class TcpPatliteClient : IPatliteClient
         }
     }
 
-    public async ValueTask<bool> ReadAsync(PatliteStatus status)
+    public async ValueTask<bool> ReadAsync(PatliteStatus status, CancellationToken cancel = default)
     {
-        if (socket is null)
+        if (GetSocket() is not { } current)
         {
             return false;
         }
@@ -83,13 +136,20 @@ public sealed class TcpPatliteClient : IPatliteClient
         var buffer = ArrayPool<byte>.Shared.Rent(256);
         try
         {
-            using var cts = new CancellationTokenSource(Timeout);
-            await socket.SendAsync(new[] { (byte)'R' }, SocketFlags.None, cts.Token);
+            if (current.Available > 0)
+            {
+                Invalidate();
+                return false;
+            }
+
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+            cts.CancelAfter(Timeout);
+            await current.SendAsync(new[] { (byte)'R' }, SocketFlags.None, cts.Token).ConfigureAwait(false);
 
             var received = 0;
             while (received < 2)
             {
-                var receive = await socket.ReceiveAsync(buffer.AsMemory(received, buffer.Length - received), SocketFlags.None, cts.Token);
+                var receive = await current.ReceiveAsync(buffer.AsMemory(received, buffer.Length - received), SocketFlags.None, cts.Token).ConfigureAwait(false);
                 if (receive == 0)
                 {
                     Invalidate();
@@ -105,11 +165,17 @@ public sealed class TcpPatliteClient : IPatliteClient
                 PatliteStatusHelper.FromByte(status, buffer[1]);
             }
 
+            if (!success || (received > 2))
+            {
+                Invalidate();
+            }
+
             return success;
         }
         catch (OperationCanceledException)
         {
             Invalidate();
+            cancel.ThrowIfCancellationRequested();
             return false;
         }
         catch (SocketException)

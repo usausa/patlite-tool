@@ -72,14 +72,14 @@ internal sealed class PatliteService : IDisposable
     private static IPAddress ResolveHost(string host) =>
         IPAddress.TryParse(host, out var address)
             ? address
-            : Array.Find(Dns.GetHostAddresses(host), static x => x.AddressFamily == AddressFamily.InterNetwork)
-                ?? throw new InvalidOperationException($"Host has no IPv4 address. host=[{host}]");
+            : Dns.GetHostAddresses(host).OrderBy(static x => x.AddressFamily == AddressFamily.InterNetwork ? 0 : 1).FirstOrDefault()
+                ?? throw new InvalidOperationException($"Host has no address. host=[{host}]");
 
-    public void Write(string color, bool blink, int wait)
+    public void Write(string color, bool blink, int buzzer, int wait)
     {
         workItems.Enqueue(async cancel =>
         {
-            var status = new PatliteStatus();
+            var status = new PatliteStatus { Buzzer = buzzer };
             if (blink)
             {
                 status.GreenBlink = color.Contains('g', StringComparison.OrdinalIgnoreCase);
@@ -94,16 +94,16 @@ internal sealed class PatliteService : IDisposable
             }
 
             using var client = CreateClient();
-            await client.ConnectAsync(ResolveHost(setting.Host), setting.Port);
+            await client.ConnectAsync(ResolveHost(setting.Host), setting.Port, cancel);
 
-            var result = await client.WriteAsync(status);
+            var result = await client.WriteAsync(status, CancellationToken.None);
             if (result)
             {
-                log.InfoWriteSuccess(color, blink, wait);
+                log.InfoWriteSuccess(color, blink, buzzer, wait);
             }
             else
             {
-                log.WarnWriteFailed(color, blink, wait);
+                log.WarnWriteFailed(color, blink, buzzer, wait);
             }
 
             if (wait > 0)
@@ -114,7 +114,7 @@ internal sealed class PatliteService : IDisposable
                 }
                 finally
                 {
-                    await client.WriteAsync(new PatliteStatus());
+                    await client.WriteAsync(new PatliteStatus(), CancellationToken.None);
                 }
             }
         });
@@ -138,20 +138,24 @@ internal sealed class PatliteService : IDisposable
             {
                 await signal.WaitAsync(shutdownCts.Token).ConfigureAwait(false);
 
-                if (workItems.TryDequeue(out var workItem))
+                using var cts = CancellationTokenSource.CreateLinkedTokenSource(shutdownCts.Token);
+                Func<CancellationToken, Task>? workItem;
+                lock (sync)
+                {
+                    if (workItems.TryDequeue(out workItem))
+                    {
+                        currentCts = cts;
+                    }
+                }
+
+                if (workItem is not null)
                 {
 #pragma warning disable CA1031
-                    var cts = CancellationTokenSource.CreateLinkedTokenSource(shutdownCts.Token);
                     try
                     {
-                        lock (sync)
-                        {
-                            currentCts = cts;
-                        }
-
                         await workItem(cts.Token).ConfigureAwait(false);
                     }
-                    catch (OperationCanceledException)
+                    catch (OperationCanceledException) when (cts.IsCancellationRequested)
                     {
                     }
                     catch (Exception ex)
@@ -164,8 +168,6 @@ internal sealed class PatliteService : IDisposable
                         {
                             currentCts = null;
                         }
-
-                        cts.Dispose();
                     }
 #pragma warning restore CA1031
                 }

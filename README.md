@@ -25,3 +25,15 @@ patlite write -h 192.168.1.101 -c gyr
 ```
 patlite write -h 192.168.1.101 -c r -b
 ```
+
+## read
+
+```
+patlite read -h 192.168.1.101
+```
+
+## clear
+
+```
+patlite clear -h 192.168.1.101
+```
