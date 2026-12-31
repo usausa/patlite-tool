@@ -5,17 +5,12 @@ using System.Net.Sockets;
 
 internal sealed class TcpDevice : IDisposable
 {
-    private readonly TcpListener listener;
+    private readonly TcpListener listener = new(IPAddress.Loopback, 0);
 
     private Socket? connection;
 
-    public IPAddress Address => ((IPEndPoint)listener.LocalEndpoint).Address;
-
-    public int Port => ((IPEndPoint)listener.LocalEndpoint).Port;
-
-    public TcpDevice(IPAddress? address = null)
+    public TcpDevice()
     {
-        listener = new TcpListener(address ?? IPAddress.Loopback, 0);
         listener.Start();
     }
 
@@ -27,7 +22,7 @@ internal sealed class TcpDevice : IDisposable
 
     public async ValueTask ConnectAsync(TcpPatliteClient client)
     {
-        await client.ConnectAsync(Address, Port, TestContext.Current.CancellationToken);
+        await client.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)listener.LocalEndpoint).Port, TestContext.Current.CancellationToken);
         connection = await listener.AcceptSocketAsync(TestContext.Current.CancellationToken);
         connection.NoDelay = true;
     }
@@ -42,6 +37,4 @@ internal sealed class TcpDevice : IDisposable
 
     public async ValueTask SendAsync(params byte[] data) =>
         await connection!.SendAsync(data, TestContext.Current.CancellationToken);
-
-    public void Disconnect() => connection!.Dispose();
 }

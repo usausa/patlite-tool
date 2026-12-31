@@ -5,18 +5,13 @@ using System.Net.Sockets;
 
 internal sealed class UdpDevice : IDisposable
 {
-    private readonly UdpClient socket;
+    private readonly UdpClient socket = new(new IPEndPoint(IPAddress.Loopback, 0));
 
     private IPEndPoint? remote;
 
     public IPAddress Address => ((IPEndPoint)socket.Client.LocalEndPoint!).Address;
 
     public int Port => ((IPEndPoint)socket.Client.LocalEndPoint!).Port;
-
-    public UdpDevice(IPAddress? address = null)
-    {
-        socket = new UdpClient(new IPEndPoint(address ?? IPAddress.Loopback, 0));
-    }
 
     public void Dispose() => socket.Dispose();
 
